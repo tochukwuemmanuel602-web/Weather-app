@@ -15,6 +15,23 @@ body {
     background: #1f2128;
     background: linear-gradient(135deg, #0f2027, #2c5364, #764ba2);
 }
+        .drop {
+    position: absolute;
+    top: -12px;
+    width: 2px;
+    height: 12px;
+    background: #cfe6ff;
+    animation: fall 1s linear infinite;
+}
+.flake {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    animation-duration: 4s;
+}
+@keyframes fall {
+    to { transform: translateY(150px); }
+}
 
 .app { max-width: 760px; margin: 0 auto; }
 
@@ -157,6 +174,18 @@ h2 { font-size: 16px; margin: 0; padding: 16px 16px 0; }
         let data; // the latest forecast
 
         // Turns a weather code into words and an emoji
+        function addWeather(words) {
+    const scene = document.querySelector('.scene');
+    scene.querySelectorAll('.drop').forEach(d => d.remove());
+    if (!['Rain', 'Thunderstorm', 'Snow'].includes(words)) return;
+
+    for (let i = 0; i < 40; i++) {
+        const drop = make('div', words === 'Snow' ? 'drop flake' : 'drop', '');
+        drop.style.left = Math.random() * 100 + '%';
+        drop.style.animationDelay = -Math.random() * 4 + 's';
+        scene.append(drop);
+    }
+}
         function describe(code, isDay) {
             if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ['Snow', '❄️'];
             if (code >= 95) return ['Thunderstorm', '⛈️'];
