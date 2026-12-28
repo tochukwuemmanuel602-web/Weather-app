@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather App</title>
+    <style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 24px 12px;
+    min-height: 100vh;
+    font-family: Arial, sans-serif;
+    background: #1f2128;
+    color: #e8eaed;
+}
+
+.app { max-width: 760px; margin: 0 auto; }
+
+form { display: flex; gap: 8px; }
+
+input, form button {
+    padding: 12px 16px;
+    border: none;
+    border-radius: 24px;
+    font-size: 16px;
+}
+
+input { flex: 1; min-width: 0; }
+form button { background: #8ab4f8; cursor: pointer; }
+
+.panel {
+    background: #252935;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+h2 { font-size: 16px; margin: 0; padding: 16px 16px 0; }
+
+.now { display: flex; align-items: center; gap: 14px; padding: 8px 16px; }
+#temp { font-size: 56px; }
+#icon { font-size: 40px; }
+.desc { margin-left: auto; text-align: right; line-height: 1.5; }
+
+/* Rows that scroll sideways */
+.row { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px; }
+
+.hour { flex: 0 0 56px; text-align: center; line-height: 2; font-size: 14px; }
+.rain { color: #8ab4f8; }
+.small-icon { font-size: 24px; }
+
+#days { padding: 12px 0; }
+
+.day {
+    flex: 0 0 82px;
+    padding: 10px 4px;
+    line-height: 1.8;
+    background: #252935;
+    color: inherit;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    cursor: pointer;
+}
+
+.day.active { border-color: #8ab4f8; background: #3a4050; }
+
+/* The little scene, drawn with CSS only */
+.scene {
+    position: relative;
+    height: 130px;
+    overflow: hidden;
+    background: linear-gradient(#252935, #234b8f);
+}
+
+.daytime .scene { background: linear-gradient(#252935, #6db9f2); }
+
+.orb {
+    position: absolute;
+    top: 18px;
+    right: 60px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #f1f3f4;
+    box-shadow: 0 0 24px #f1f3f4;
+}
+
+.daytime .orb { background: #ffd93d; box-shadow: 0 0 30px #ffd93d; }
+
+.hill { position: absolute; border-radius: 50%; }
+.back { width: 80%; height: 150px; left: -15%; bottom: -100px; background: #1d5a8a; }
+.front { width: 90%; height: 140px; right: -20%; bottom: -105px; background: #174a5c; }
+
+.house {
+    position: absolute;
+    left: 28%;
+    bottom: 22px;
+    width: 56px;
+    height: 36px;
+    background: #d9c3a5;
+}
+
+.roof {
+    position: absolute;
+    bottom: 36px;
+    left: -10px;
+    border-left: 38px solid transparent;
+    border-right: 38px solid transparent;
+    border-bottom: 28px solid #c0564b;
+}
+
+.window {
+    position: absolute;
+    top: 10px;
+    left: 20px;
+    width: 16px;
+    height: 16px;
+    background: #ffe58a;
+}
+    </style>
+</head>
+<body>
+    <main class="app">
+        <!-- A form lets the Enter key search too -->
+        <form id="searchForm">
+            <input type="text" id="cityInput" placeholder="Enter a city...">
+            <button type="submit">Search</button>
+        </form>
+        <p id="message">Search for a city to see its weather.</p>
+
+        <div id="weather" hidden>
+            <section class="panel">
+                <h2 id="placeName"></h2>
+                <div class="now">
+                    <span id="temp"></span>
+                    <span id="icon"></span>
+                    <div class="desc">
+                        <div id="condition"></div>
+                        <div id="feels"></div>
+                    </div>
+                </div>
+                <div id="hours" class="row"></div>
+                <div class="scene">
+                    <div class="orb"></div>
+                    <div class="hill back"></div>
+                    <div class="hill front"></div>
+                    <div class="house"><div class="roof"></div><div class="window"></div></div>
+                </div>
+            </section>
+            <div id="days" class="row"></div>
+        </div>
+    </main>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        let data; // the latest forecast
+
+        // Turns a weather code into words and an emoji
+        function describe(code, isDay) {
+            if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ['Snow', '❄️'];
+            if (code >= 95) return ['Thunderstorm', '⛈️'];
+            if (code >= 51) return ['Rain', '🌧️'];
+            if (code >= 45) return ['Fog', '🌫️'];
+            if (code >= 3) return ['Cloudy', '☁️'];
+            if (code >= 1) return ['Partly cloudy', isDay ? '⛅' : '☁️'];
+            return ['Clear', isDay ? '☀️' : '🌙'];
+        }
+
+        // Makes a new element with a class and some text
+        function make(tag, className, text) {
+            const el = document.createElement(tag);
+            el.className = className;
+            el.textContent = text;
+            return el;
+        }
+
+        // Shows up to 12 hours, starting at position "start"
+        function showHours(start) {
+            const h = data.hourly;
+            $('hours').replaceChildren();
+            for (let i = start; i < start + 12 && i < h.time.length; i++) {
+                const box = make('div', 'hour', '');
+                box.append(
+                    make('div', '', h.time[i].slice(11, 16)),
+                    make('div', 'rain', (h.precipitation_probability[i] ?? 0) + '%'),
+                    make('div', 'small-icon', describe(h.weather_code[i], h.is_day[i])[1]),
+                    make('strong', '', Math.round(h.temperature_2m[i]) + '°')
+                );
+                $('hours').append(box);
+            }
+        }
+
+        function showDays(nowIndex) {
+            const d = data.daily;
+            $('days').replaceChildren();
+            d.time.forEach(function (date, i) {
+                const card = make('button', i === 0 ? 'day active' : 'day', '');
+                const name = new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short' });
+                card.append(
+                    make('strong', '', name),
+                    make('div', 'small-icon', describe(d.weather_code[i], 1)[1]),
+                    make('div', '', Math.round(d.temperature_2m_max[i]) + '° / ' + Math.round(d.temperature_2m_min[i]) + '°')
+                );
+                card.addEventListener('click', function () {
+                    document.querySelector('.day.active').classList.remove('active');
+                    card.classList.add('active');
+                    // Today starts from now, other days from midnight
+                    showHours(i === 0 ? nowIndex : i * 24);
+                });
+                $('days').append(card);
+            });
+        }
+
+        $('searchForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const city = $('cityInput').value.trim();
+            if (city === '') {
+                $('message').textContent = 'Please enter a city name.';
+                return;
+            }
+            $('message').textContent = 'Loading...';
+            $('weather').hidden = true;
+
+            try {
+                const geo = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city)).then(r => r.json());
+                if (!geo.results) {
+                    $('message').textContent = 'City not found. Search one city at a time.';
+                    return;
+                }
+                const place = geo.results[0];
+
+                data = await fetch('https://api.open-meteo.com/v1/forecast'
+                    + '?latitude=' + place.latitude + '&longitude=' + place.longitude
+                    + '&current=temperature_2m,apparent_temperature,weather_code,is_day'
+                    + '&hourly=temperature_2m,precipitation_probability,weather_code,is_day'
+                    + '&daily=weather_code,temperature_2m_max,temperature_2m_min'
+                    + '&timezone=auto&forecast_days=10').then(r => r.json());
+
+                const now = data.current;
+                const [words, emoji] = describe(now.weather_code, now.is_day);
+
+                $('placeName').textContent = 'Now · ' + [place.name, place.admin1, place.country].filter(Boolean).join(', ');
+                $('temp').textContent = Math.round(now.temperature_2m) + '°';
+                $('icon').textContent = emoji;
+                $('condition').textContent = words;
+                $('feels').textContent = 'Feels like ' + Math.round(now.apparent_temperature) + '°';
+                document.body.className = now.is_day ? 'daytime' : 'night';
+
+                // Find the current hour in the hourly list
+                const nowIndex = data.hourly.time.indexOf(now.time.slice(0, 13) + ':00');
+                showHours(nowIndex);
+                showDays(nowIndex);
+
+                $('message').textContent = '';
+                $('weather').hidden = false;
+            } catch (error) {
+                $('message').textContent = 'Something went wrong. Try again.';
+            }
+        });
+    </script>
+</body>
+</html>
